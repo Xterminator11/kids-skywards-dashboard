@@ -2,7 +2,7 @@
 # the shared home server in ../home-server). Both services restart on their own after a
 # reboot, as long as Docker Desktop starts at login.
 services:
-  # Scrapes Skyward once a day on SCHEDULE_CRON (3:00 PM Central by default), then
+  # Scrapes Skyward once a day on SCHEDULE_CRON (5:00 PM Central by default), then
   # rebuilds the dashboard. Stays running between scrapes.
   scraper:
     build: .
@@ -12,6 +12,7 @@ services:
     environment:
       DATA_DIR: /app/data
       STATE_DIR: /app/state
+      TZ: America/Chicago
     volumes:
       - ./data:/app/data
       - ./state:/app/state:ro

@@ -151,6 +151,10 @@ class SkywardSource(GradeSource):
 
     def _login(self, page: Page) -> Page:
         log.info("Opening Skyward login page")
+        # Skyward reports some login problems in a JavaScript alert, which Playwright
+        # dismisses silently. Keep the text so a failed login says why.
+        alerts: list[str] = []
+        page.on("dialog", lambda d: (alerts.append(d.message.strip()), d.dismiss()))
         page.goto(self.settings.skyward_url, wait_until="domcontentloaded")
         page.fill(SEL_USERNAME, self.settings.skyward_username)
         page.fill(SEL_PASSWORD, self.settings.skyward_password)
@@ -164,6 +168,8 @@ class SkywardSource(GradeSource):
             error = page.locator(SEL_LOGIN_ERROR)
             if error.count() and error.first.is_visible() and error.first.inner_text().strip():
                 raise LoginError(f"Login rejected: {error.first.inner_text().strip()}")
+            if alerts:
+                raise LoginError(f"Login rejected: {' / '.join(alerts)}")
             home = page  # some districts load Family Access in the same window
 
         home.wait_for_load_state("domcontentloaded")

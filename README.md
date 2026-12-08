@@ -38,7 +38,7 @@ HTTPS, daily text alert, troubleshooting). In short:
 
 | Container | What it does |
 |---|---|
-| `scraper` | Checks Skyward daily on `SCHEDULE_CRON` (3:00 PM Central), then rebuilds the classic page |
+| `scraper` | Checks Skyward daily on `SCHEDULE_CRON` (5:00 PM Central), then rebuilds the classic page |
 | `dashboard` | Always on, through the shared home server (Caddy, ports 80/443); also directly on `HTTP_PORT` (8787) |
 
 ```bash
@@ -147,7 +147,7 @@ detail_source, notes, source`.
 | Variable | Default | Meaning |
 |---|---|---|
 | `SKYWARD_URL`, `SKYWARD_USERNAME`, `SKYWARD_PASSWORD` | | Family Access login |
-| `SCHEDULE_CRON` / `TZ` | `0 15 * * *` / `America/Chicago` | When to scrape |
+| `SCHEDULE_CRON` / `TZ` | `0 17 * * *` / `America/Chicago` | When to scrape |
 | `RUN_ON_START` | `false` | Also scrape when the container starts |
 | `FETCH_ASSIGNMENTS` / `ASSIGNMENT_DELAY_SECONDS` | `true` / `1.5` | Read assignments, gently |
 | `SAVE_RAW_HTML` | `true` | Keep copies of Skyward pages |

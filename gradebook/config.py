@@ -44,7 +44,7 @@ class Settings:
             skyward_username=os.getenv("SKYWARD_USERNAME", "").strip(),
             skyward_password=os.getenv("SKYWARD_PASSWORD", ""),
             data_dir=Path(os.getenv("DATA_DIR", "data")),
-            schedule_cron=os.getenv("SCHEDULE_CRON", "0 15 * * *"),
+            schedule_cron=os.getenv("SCHEDULE_CRON", "0 17 * * *"),
             timezone=os.getenv("TZ", "America/Chicago"),
             run_on_start=_bool(os.getenv("RUN_ON_START"), False),
             save_raw_html=_bool(os.getenv("SAVE_RAW_HTML"), True),
