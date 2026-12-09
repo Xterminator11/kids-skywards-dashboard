@@ -265,6 +265,13 @@ body.parent-mode{--accent:#5B4BC4;--accent-soft:#E7E3FB;background:#F5F4FA}
 .ptable tbody tr.click:hover{background:#F7F5FF}
 .ptable tr.sel{background:#EFEBFF}
 .ptable .sname{font-weight:800}
+/* Subject chips: each subject wears its creature's color, the same in kids and grown-up views */
+.sjchip{display:inline-flex;align-items:center;gap:5px;max-width:100%;padding:1px 9px 1px 7px;border-radius:999px;background:var(--sc);color:var(--ink);font-family:var(--body);font-weight:800;font-size:12.5px;line-height:1.55;letter-spacing:0;text-transform:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;vertical-align:1px;box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--sd) 30%,transparent)}
+.sjchip span{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.pcard .ph .big{flex:none;margin-left:4px}.pcard .ph b{overflow:hidden}
+.sjchip i{flex:none;width:8px;height:8px;border-radius:50%;background:var(--sd)}
+.sjchip.lg{font-size:15px;padding:3px 12px 3px 9px;gap:7px}.sjchip.lg i{width:10px;height:10px}
+.quest .qt small .sjchip,.newrow .tt small .sjchip{margin-right:4px}
 .ptable svg{width:90px;height:26px;display:block}
 .bad{color:#B4552B;font-weight:800}.ok{color:#1F7A50;font-weight:800}
 .st{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:800}
@@ -326,6 +333,9 @@ const SPECIES={
   elephant:{name:"Trunky",color:"#C9D3E6"},monkey:{name:"Momo",color:"#E3B98F"},giraffe:{name:"Stretch",color:"#FFD98A"},
   lion:{name:"Leo",color:"#FFCB7A"},car:{name:"Zoom",color:"#FFA3AE"},dog:{name:"Biscuit",color:"#E8CFB0"},cat:{name:"Mochi",color:"#C9C4D3"}
 };
+/* Darker partner of each creature color: chip dots, chart lines. */
+const INKS={owl:"#7048C8",axolotl:"#D13F78",armadillo:"#9A5B2E",bunny:"#B07F00",fox:"#E06A2C",bear:"#2F78D0",bug:"#23966A",robot:"#4A5A78",chick:"#8F8A00",
+  elephant:"#5D7FA8",monkey:"#A0522D",giraffe:"#C98A00",lion:"#D07800",car:"#E0475A",dog:"#7E6448",cat:"#7A7488"};
 const LINES=["#7B5CD6","#D9487F","#B07A2A","#C99A00","#E0703A","#3C82D6","#2E9C6A","#5C6BB5","#A0522D","#008B8B"];
 const THEMES=[["berry","Berry","#E0558F"],["teal","Teal","#2E9C8F"],["grape","Grape","#7B5CD6"],["ocean","Ocean","#3C82D6"],["sunset","Sunset","#E0703A"],["leaf","Leaf","#3BA776"]];
 const TONE={
@@ -372,7 +382,15 @@ const fmt=iso=>iso?D(iso).toLocaleDateString("en-US",{month:"short",day:"numeric
 const esc=s=>String(s??"").replace(/[&<>"]/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[ch]));
 const R=n=>n==null?"–":Math.round(n);
 const avg=a=>a.length?Math.round(a.reduce((x,y)=>x+y,0)/a.length):null;
-const lineOf=(k,s)=>LINES[k.subjects.indexOf(s)%LINES.length];
+const lineOf=(k,s)=>INKS[spOf(k,s)]||LINES[k.subjects.indexOf(s)%LINES.length];
+/* One color per subject, taken from that subject's creature, so the chip, the creature and the chart line all match. */
+const subColor=(k,s)=>SPECIES[spOf(k,s)]?.color||"#EDEBF2";
+function subChip(k,s,lg){if(!s)return"";return `<span class="sjchip${lg?" lg":""}" style="--sc:${subColor(k,s)};--sd:${lineOf(k,s)}" title="${esc(s.label)}"><i></i><span>${esc(s.label)}</span></span>`}
+const subLabel=(k,i)=>subj(k,i.sub)?.label||"";
+/* Sort by due date (soonest first, or newest first), then subject, then title. */
+function dueSub(k,newestFirst){return (a,b)=>{const da=a.due||"9999-12-31",db=b.due||"9999-12-31";
+  return (newestFirst?db.localeCompare(da):da.localeCompare(db))||subLabel(k,a).localeCompare(subLabel(k,b))||String(a.title||"").localeCompare(String(b.title||""))}}
+const rowDueSub=(x,y)=>(x.i.due||"9999-12-31").localeCompare(y.i.due||"9999-12-31")||subLabel(x.k,x.i).localeCompare(subLabel(y.k,y.i))||String(x.i.title).localeCompare(String(y.i.title));
 
 const isMissing=i=>i.st==="overdue"&&!i.ts&&!woOf(i.key);
 function missingAll(k){return k.items.filter(isMissing)}
@@ -380,8 +398,10 @@ function dueSoon(k){const lim=addDays(P.now,1);return k.items.filter(i=>i.st==="
 function questsOf(k){
   const recent=addDays(P.now,-7);
   const claimedDone=k.items.filter(i=>{const c=claimOf(i.key);return c&&c.at>=recent&&!isMissing(i)&&!dueSoon(k).includes(i)&&!woOf(i.key)});
-  return [...missingAll(k).filter(i=>i.term===k.term),...dueSoon(k),...claimedDone].sort((a,b)=>(b.due||"").localeCompare(a.due||""))}
-function leftoversOf(k){return missingAll(k).filter(i=>i.term!==k.term).sort((a,b)=>b.due.localeCompare(a.due))}
+  const finished=i=>isOpen(i)?0:1;  // still-to-do first, then the ones already tapped
+  const bySort=dueSub(k);
+  return [...missingAll(k).filter(i=>i.term===k.term),...dueSoon(k),...claimedDone].sort((a,b)=>finished(a)-finished(b)||bySort(a,b))}
+function leftoversOf(k){return missingAll(k).filter(i=>i.term!==k.term).sort(dueSub(k))}
 const isOpen=i=>!claimOf(i.key)&&reqOf(i.key)?.status!=="pending";
 function openMissing(k,subId){return missingAll(k).filter(i=>i.term===k.term&&(!subId||i.sub===subId)&&isOpen(i))}
 function openQuests(k){return questsOf(k).filter(i=>(isMissing(i)||i.st==="open")&&isOpen(i))}
@@ -618,7 +638,7 @@ function questRow(k,q,isLeft){
   const mood=c||w?.status==="pending"?"happy":isLeft?"ready":isMissing(q)?moodOf(k,s):"happy";
   return `<div class="quest ${cls}" id="q-${esc(q.key).replace(/[^\w-]/g,"_")}">
     <div class="mini">${cre(k,s,mood)}</div>
-    <div class="qt"><b>${esc(q.title)}</b><small>${esc(s.label)}${when?" · "+when:""}${!c&&!isLeft&&isMissing(q)&&!(w&&w.status==="pending")?" · "+esc(tone(k).lowLine(cname(k,s))):""}${declined}</small></div>
+    <div class="qt"><b>${esc(q.title)}</b><small>${subChip(k,s)}${when}${!c&&!isLeft&&isMissing(q)&&!(w&&w.status==="pending")?" · "+esc(tone(k).lowLine(cname(k,s))):""}${declined}</small></div>
     ${right}</div>`;
 }
 function renderKid(){
@@ -633,13 +653,13 @@ function renderKid(){
   const spots=k.subjects.map(s=>{const m=moodOf(k,s),miss=openMissing(k,s.id).length;
     return `<button class="spot" data-creature="${esc(s.id)}" aria-label="${esc(cname(k,s))}, ${esc(s.label)}, grade ${R(s.grade)}, ${MOOD_TEXT[m]}">
       <div class="cw">${cre(k,s,m)}</div>${miss?weedsSVG(miss):""}
-      <span class="nm">${esc(cname(k,s))}</span><span class="sj">${esc(s.label)}</span>${gpill(s)}
+      <span class="nm">${esc(cname(k,s))}</span><span class="sj">${subChip(k,s)}</span>${gpill(s)}
       <span class="mood ${MOOD_CLASS[m]}">${MOOD_TEXT[m]}${miss?` · ${miss} to do`:""}</span></button>`}).join("");
   const specials=k.specials.length?`<div class="specials"><div class="mini">${creatureSVG("chick","dance","grown")}</div><div>Specials squad: ${k.specials.map(x=>`${esc(x.label)} (${esc(x.grade)})`).join(", ")}.${k.specials.every(x=>x.grade==="E")?" All Excellent!":""}</div></div>`:"";
-  const fresh=k.items.filter(i=>i.new&&i.score!=null&&!i.ts&&subj(k,i.sub)).sort((a,b)=>b.due.localeCompare(a.due));
+  const fresh=k.items.filter(i=>i.new&&i.score!=null&&!i.ts&&subj(k,i.sub)).sort(dueSub(k,true));
   const newsHTML=fresh.length?fresh.slice(0,6).map(i=>{const s=subj(k,i.sub);return `<button class="newrow" data-creature="${esc(s.id)}">
      <div class="mini">${cre(k,s,i.score>=90?"dance":i.score>=80?"happy":"ready")}</div>
-     <div class="tt"><b>${esc(i.title)}</b><small>${esc(s.label)} · ${fmt(i.due)}${i.cat==="major"?" · Test/project":""}</small></div>
+     <div class="tt"><b>${esc(i.title)}</b><small>${subChip(k,s)}${fmt(i.due)}${i.cat==="major"?" · Test/project":""}</small></div>
      <span class="sc-chip ${gcls(i.score)}">${R(i.score)}</span></button>`}).join(""):`<p class="sub">No new grades ${since()}.</p>`;
   let podiumHTML="",cbHTML="";
   if(k.subjects.length>=3){
@@ -656,7 +676,7 @@ function renderKid(){
   const progHTML=k.subjects.map(s=>{const t=trend(s);const l5=graded(k,s.id).filter(i=>i.term===k.term).slice(-5);
     const firstTerm=k.checkpoints.map(c=>s.terms[c]).find(v=>v!=null);
     return `<button class="pcard" data-creature="${esc(s.id)}">
-      <div class="ph"><div class="mini">${cre(k,s)}</div><b>${esc(s.label)}</b><span class="big">${R(s.grade)}</span></div>
+      <div class="ph"><div class="mini">${cre(k,s)}</div><b>${subChip(k,s,true)}</b><span class="big">${R(s.grade)}</span></div>
       ${sparkTerms(k,s)}
       <span class="trendline ${t.c}">${t.a} ${t.c==="flat"?"Steady "+since():(t.c==="up"?"Up ":"Down ")+Math.abs(t.d)+" "+since()}</span>
       <span class="lbl">Started the year at ${R(firstTerm)} · Last 5 average ${l5.length?avg(l5.map(i=>i.score)):"–"}</span></button>`}).join("");
@@ -706,7 +726,7 @@ function openCreature(subId){
   const g=graded(k,s.id).slice().reverse();
   const tests=g.filter(i=>i.cat==="major"&&i.term===k.term),daily=g.filter(i=>i.cat==="minor"&&i.term===k.term);
   modal(`<div class="center"><div class="bigc">${cre(k,s,m)}</div>
-    <h2>${esc(cname(k,s))}</h2><p class="sub" style="margin:4px 0 0">${esc(s.label)}${s.teacher?" · "+esc(s.teacher):""} · ${STAGE_NAMES[st]}</p></div>
+    <h2>${esc(cname(k,s))}</h2><p class="sub" style="margin:4px 0 0">${subChip(k,s)} ${s.teacher?esc(s.teacher)+" · ":""}${STAGE_NAMES[st]}</p></div>
     <p style="font-weight:700">${why}</p>
     <div class="facts"><div class="fact"><b>${R(s.grade)}</b><span>Grade now</span></div><div class="fact"><b class="${t.c}">${t.a}${t.d?Math.abs(t.d):""}</b><span>${P.lastCheck?"Since "+fmt(P.lastCheck):"Change"}</span></div><div class="fact"><b>${stars}</b><span>Stars</span></div></div>
     <div class="chartbox"><h4>Grade at each report</h4>${sparkTerms(k,s,560,110)}
@@ -852,11 +872,11 @@ function stateOf(i){
 function itemByKey(key){for(const k of P.kids){const i=k.items.find(x=>x.key===key);if(i)return {k,i}}return {}}
 function renderParent(){
   const tab=S.ptab;
-  const reqs=Object.entries(F().requests).filter(([,w])=>w.status==="pending").map(([key,w])=>({key,w,...itemByKey(key)})).filter(r=>r.i);
-  const claims=Object.entries(F().claims).map(([key,c])=>({key,c,...itemByKey(key)})).filter(r=>r.i&&!verified(r.i));
+  const reqs=Object.entries(F().requests).filter(([,w])=>w.status==="pending").map(([key,w])=>({key,w,...itemByKey(key)})).filter(r=>r.i).sort(rowDueSub);
+  const claims=Object.entries(F().claims).map(([key,c])=>({key,c,...itemByKey(key)})).filter(r=>r.i&&!verified(r.i)).sort(rowDueSub);
   const stale=addDays(P.now,-3);
   const needs=`<section class="panel"><h2>Needs your OK</h2>
-    ${reqs.length?`<p class="sub">The kids asked to take these off their list.</p><div class="reqs">${reqs.map(r=>`<div class="req"><div class="rt">${esc(kidName(r.k))}: ${esc(r.i.title)}<small>${esc(subj(r.k,r.i.sub)?.label||"")} · due ${fmt(r.i.due)} · “${REASON_SHORT[r.w.reason]||"Other"}”${r.w.note?` · ${esc(r.w.note)}`:""} · asked ${fmt(r.w.at)}</small></div>
+    ${reqs.length?`<p class="sub">The kids asked to take these off their list.</p><div class="reqs">${reqs.map(r=>`<div class="req"><div class="rt">${esc(kidName(r.k))}: ${esc(r.i.title)}<small>${subChip(r.k,subj(r.k,r.i.sub))} due ${fmt(r.i.due)} · “${REASON_SHORT[r.w.reason]||"Other"}”${r.w.note?` · ${esc(r.w.note)}`:""} · asked ${fmt(r.w.at)}</small></div>
        <button class="sbtn" data-approve="${esc(r.key)}">Approve write-off</button><button class="sbtn ghost" data-decline="${esc(r.key)}">Say no</button></div>`).join("")}</div>`
       :`<p class="sub">No write-off requests. When a kid taps <b>Can't do this?</b>, it lands here.</p>`}
     <h3 style="font-size:18px;margin-top:16px">"I did it!" taps still waiting for a score</h3>
@@ -886,7 +906,7 @@ function renderParent(){
       <div class="alerts">${al.map(x=>`<button class="alert ${x.lvl}" data-psub="${esc(x.sid)}" style="text-align:left;width:100%"><div><b>${x.t}</b>${x.w.length?`<small>${x.w.join(" · ")}</small>`:""}</div></button>`).join("")||`<p class="sub">Nothing to flag.</p>`}</div></section>
     <section class="panel"><h2>Every subject</h2><p class="sub">Tap a row to see every assignment.</p>
       <div class="tblwrap"><table class="ptable"><thead><tr><th>Subject</th><th>This year</th><th class="num">Now</th><th class="num">${P.lastCheck?"Since "+fmt(P.lastCheck):"Change"}</th><th class="num">vs Q1</th><th class="num">Tests</th><th class="num">Daily</th><th class="num">Zeros</th><th class="num">Missing</th></tr></thead><tbody>
-      ${rows.map(r=>`<tr class="click ${S.psub===r.s.id?"sel":""}" data-psub="${esc(r.s.id)}" tabindex="0"><td class="sname">${esc(r.s.label)}</td><td>${tinySpark(k,r.s)}</td>
+      ${rows.map(r=>`<tr class="click ${S.psub===r.s.id?"sel":""}" data-psub="${esc(r.s.id)}" tabindex="0"><td class="sname">${subChip(k,r.s)}</td><td>${tinySpark(k,r.s)}</td>
         <td class="num"><span class="gp ${gcls(r.cur)}">${R(r.cur)}</span></td>
         <td class="num ${r.since>=2?"ok":r.since<=-2?"bad":""}">${r.since>0?"+":""}${r.since}</td>
         <td class="num ${r.qChange!=null&&r.qChange<=-P.rules.drop_points?"bad":""}">${r.qChange==null?"–":(r.qChange>0?"+":"")+r.qChange}</td>
@@ -928,11 +948,11 @@ function writeoffPanel(tab){
   return `<section class="panel" id="wo-log"><h2>Written off</h2>
     <p class="sub">${n} item${n===1?"":"s"} taken off the list${tab==="family"?"":" for "+esc(kidName(kidById(tab)))}. These never count toward moods, missing work or alerts. Undo puts one back.</p>
     ${rows.length?`<div class="tblwrap"><table class="ptable"><thead><tr>${tab==="family"?"<th>Kid</th>":""}<th>Assignment</th><th>Subject</th><th>Due</th><th>Reason</th><th>Who</th><th>Decided</th><th></th></tr></thead><tbody>
-    ${rows.map(r=>{const name=r.k?kidName(r.k):(r.w.student||"");const title=r.i?.title||r.w.assignment||r.key;const sub=r.k&&r.i?subj(r.k,r.i.sub)?.label:r.w.course;
+    ${rows.map(r=>{const name=r.k?kidName(r.k):(r.w.student||"");const title=r.i?.title||r.w.assignment||r.key;const so=r.k&&r.i?subj(r.k,r.i.sub):null,sub=so?.label||r.w.course;
       const due=r.i?.due||r.w.due_date;const ok=r.kind==="wo";const note=ok?r.w.comment:r.w.note;
       const who=ok?(r.w.by==="kid"?`${esc(name)} asked, you approved`:"You wrote it off"):`${esc(name)} asked, you said no`;
       return `<tr>${tab==="family"?`<td>${esc(name)}</td>`:""}<td style="white-space:normal;min-width:160px"><b>${esc(title)}</b>${note?`<br><small style="color:var(--ink-soft)">“${esc(note)}”</small>`:""}</td>
-      <td>${esc(sub||"")}</td><td>${fmt(due)}</td><td>${REASON_SHORT[r.w.reason]||P.reasons[r.w.reason]||"Other"}</td><td>${who}</td><td>${fmt(String(r.w.written_off_at||r.w.decided_at||"").slice(0,10))}</td>
+      <td>${so?subChip(r.k,so):esc(sub||"")}</td><td>${fmt(due)}</td><td>${REASON_SHORT[r.w.reason]||P.reasons[r.w.reason]||"Other"}</td><td>${who}</td><td>${fmt(String(r.w.written_off_at||r.w.decided_at||"").slice(0,10))}</td>
       <td>${ok?`<span class="st wo">Written off</span> <button class="sbtn ghost" data-unwo="${esc(r.key)}">Undo</button>`:`<span class="st missing">Said no</span>`}</td></tr>`}).join("")}
     </tbody></table></div>`:`<p class="sub">Nothing written off yet.</p>`}</section>`;
 }
@@ -958,13 +978,13 @@ function rewardsPanel(){
 function readTiers(){return [...document.querySelectorAll(".tier-row")].map((row,i)=>({stars:parseInt(document.getElementById("ts-"+i).value)||0,reward:document.getElementById("tr-"+i).value.trim()}))}
 function drill(k,sid){
   const s=subj(k,sid),f=S.pfilter;
-  let list=k.items.filter(i=>i.sub===sid).sort((a,b)=>(b.due||"").localeCompare(a.due||""));
+  let list=k.items.filter(i=>i.sub===sid).sort(dueSub(k,true));
   if(f==="missing")list=list.filter(i=>["missing","pend"].includes(stateOf(i)[0]));
   else if(f==="major")list=list.filter(i=>i.cat==="major");
   else if(f==="term")list=list.filter(i=>i.term===k.term);
   else if(f==="low")list=list.filter(i=>i.score!=null&&i.score<70);
   if(f!=="all")list=list.filter(i=>!i.ts);
-  return `<section class="drill" id="drill"><div class="row" style="justify-content:space-between"><h2>${esc(s.label)}: every assignment</h2><button class="sbtn ghost" id="drill-x">Close</button></div>
+  return `<section class="drill" id="drill"><div class="row" style="justify-content:space-between"><h2>${subChip(k,s,true)} every assignment</h2><button class="sbtn ghost" id="drill-x">Close</button></div>
     ${scoreChart(k,s,"Scores over time")}
     <div class="filters">${[["all","All"],["term","This term"],["major","Tests and projects"],["low","Below 70"],["missing","Missing"]].map(([v,l])=>`<button data-pf="${v}" aria-pressed="${f===v}">${l}</button>`).join("")}</div>
     <div class="tblwrap"><table class="ptable"><thead><tr><th>Due</th><th>Assignment</th><th>Term</th><th>Type</th><th class="num">Score</th><th>Status</th><th></th></tr></thead><tbody>
